@@ -124,7 +124,8 @@ it, or any other change to the matrix, passes JSON arrays:
 
 In v2 the caller built the matrix and passed one `julia-version`, `os` and `group` per job.
 In v3, delete the caller's `strategy: matrix:` block and those three inputs, and pass
-`julia-versions`, `os` or `groups` only to change the defaults. Every other input is unchanged.
+`julia-versions`, `os` or `groups` only to change the defaults. The deprecated `project` input is
+removed, so use `subdir` instead. Every other input is unchanged.
 
 ### Draft PR behavior
 
@@ -149,7 +150,6 @@ the full matrix even on draft PRs, set it to `true`:
 | `julia-versions` | string | `'["lts", "1"]'` | JSON array of Julia versions, each passed to `julia-actions/setup-julia`. |
 | `julia-arch` | string | runner arch | Architecture of Julia to be used. |
 | `subdir` | string | `""` | Subdirectory containing the package's Project.toml (for an in-tree subpackage). When set, Julia activates `<subdir>` for buildpkg and runtest, and `<subdir>` is auto-appended to `paths` so the per-package classify-pr step considers files inside it as in-scope. |
-| `project` | string | `"@."` | Deprecated alias for `subdir`. Value passed to Julia's `--project` flag. Set `subdir` instead; will be removed in a future major release. |
 | `groups` | string | `'[""]'` | JSON array of test groups. Each is exposed to the tests via the `GROUP` environment variable so a `runtests.jl` can selectively run a subset. The default runs the whole suite once. |
 | `test-args` | string | `""` | Newline-separated arguments forwarded to `Pkg.test(; test_args=...)` (via `julia-actions/julia-runtest`'s `test_args` input). Useful when `runtests.jl` selects test groups via `ARGS` rather than the `GROUP` env-var. |
 | `paths` | string | `""` | Positive scope for the substantive-PR check: a file triggers tests iff it equals one of these paths or starts with `<path>/`. Newline-separated. Mutually exclusive with `exclude-paths`. The `subdir` input (if set) is auto-appended. |

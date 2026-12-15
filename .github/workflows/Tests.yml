@@ -12,11 +12,6 @@ on:
         description: "Architecture of Julia to be used"
         required: false
         type: string
-      project:
-        description: "Deprecated alias for `subdir`. Value passed to Julia's `--project` flag. Set `subdir` instead. Will be removed in a future major release."
-        default: "@."
-        required: false
-        type: string
       groups:
         description: "JSON array of test groups, each exposed to the tests as the `GROUP` environment variable, e.g. '[\"core\", \"optional\"]'. The default runs the whole suite once, with `GROUP` empty."
         default: '[""]'
@@ -232,7 +227,7 @@ jobs:
         if: "${{ steps.classify.outputs.triggers == 'true' && inputs.buildpkg }}"
         with:
           localregistry: "${{ inputs.localregistry }}"
-          project: "${{ inputs.subdir != '' && inputs.subdir || inputs.project }}"
+          project: "${{ inputs.subdir != '' && inputs.subdir || '@.' }}"
 
       - name: "Export extra environment variables"
         if: "${{ steps.classify.outputs.triggers == 'true' && inputs.extra-env != '' }}"
@@ -246,7 +241,7 @@ jobs:
         if: "${{ steps.classify.outputs.triggers == 'true' }}"
         uses: julia-actions/julia-runtest@v1
         with:
-          project: "${{ inputs.subdir != '' && inputs.subdir || inputs.project }}"
+          project: "${{ inputs.subdir != '' && inputs.subdir || '@.' }}"
           depwarn: "${{ inputs.julia-runtest-depwarn }}"
           coverage: "${{ inputs.coverage }}"
           prefix: "${{ inputs.test-prefix }}"
