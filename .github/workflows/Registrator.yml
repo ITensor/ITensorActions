@@ -96,7 +96,7 @@ jobs:
 
       - name: "Decide route (General vs local) + validate version bump"
         id: meta
-        uses: ITensor/ITensorActions/.github/actions/version-helpers@main
+        uses: ITensor/ITensorActions/.github/actions/version-helpers@cf278d310043e3a4b682135fcd1ab8676a1f9047
         with:
           mode: registrator-meta
           package-path: package
@@ -115,7 +115,7 @@ jobs:
       - name: "Dispatch registration"
         if: steps.meta.outputs.route != 'none'
         id: dispatch
-        uses: ITensor/ITensorActions/.github/actions/register-version@main
+        uses: ITensor/ITensorActions/.github/actions/register-version@cf278d310043e3a4b682135fcd1ab8676a1f9047
         with:
           route: ${{ steps.meta.outputs.route }}
           localregistry: ${{ inputs.localregistry }}

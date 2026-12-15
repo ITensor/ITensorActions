@@ -70,7 +70,7 @@ jobs:
         pkg: ${{ fromJSON(inputs.pkgs) }}
 
     steps:
-      - uses: ITensor/ITensorActions/.github/actions/classify-pr@main
+      - uses: ITensor/ITensorActions/.github/actions/classify-pr@cf278d310043e3a4b682135fcd1ab8676a1f9047
         id: classify
         with:
           # `subdir` (the in-tree package under test) is auto-appended
