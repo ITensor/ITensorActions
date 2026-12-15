@@ -7,33 +7,33 @@ Shared workflows for the ITensors Julia packages.
 Callers should pin to a major-version tag rather than to `@main`:
 
 ```yaml
-uses: "ITensor/ITensorActions/.github/workflows/Tests.yml@v2"
+uses: "ITensor/ITensorActions/.github/workflows/Tests.yml@v3"
 ```
 
-Releases follow `vMAJOR.MINOR.PATCH` (e.g. `v2.0.0`, `v2.0.1`,
-`v2.1.0`). A mutable major-version tag (`v2`) is updated to point at
-the latest `v2.x.y` after each release, mirroring the convention
+Releases follow `vMAJOR.MINOR.PATCH` (e.g. `v3.0.0`, `v3.0.1`,
+`v3.1.0`). A mutable major-version tag (`v3`) is updated to point at
+the latest `v3.x.y` after each release, mirroring the convention
 used by `actions/checkout`, `julia-actions/setup-julia`, and similar
-third-party reusable actions. Callers should reference `@v2` for
-"latest in major version 2"; SHA-pinning to a specific `v2.x.y`
+third-party reusable actions. Callers should reference `@v3` for
+"latest in major version 3"; SHA-pinning to a specific `v3.x.y`
 release is also supported when extra rigor is needed.
 
 SemVer release decision rule:
 
-- Patch (`v2.0.x`): bug fixes, docs-only improvements, or internal
+- Patch (`v3.0.x`): bug fixes, docs-only improvements, or internal
   hardening that does not change caller-facing workflow interfaces.
-- Minor (`v2.x.0`): backward-compatible new inputs, new reusable
+- Minor (`v3.x.0`): backward-compatible new inputs, new reusable
   workflows, or additive behavior.
-- Major (`v3.0.0`): breaking caller-facing changes (renamed/removed
+- Major (`v4.0.0`): breaking caller-facing changes (renamed/removed
   inputs, changed required secrets/permissions, incompatible behavior).
 
 Each released commit should be assigned exactly one of the three bump
-types above. Keep `v2.0.0`, `v2.1.0`, etc. immutable; move the mutable
-`v2` tag to the newest `v2.x.y` release.
+types above. Keep `v3.0.0`, `v3.1.0`, etc. immutable; move the mutable
+`v3` tag to the newest `v3.x.y` release.
 
 Docs-only PRs (for example README clarifications that do not change
 workflow behavior) do not require a SemVer release, do not require a
-new `v2.x.y` tag, and should not move `v2`.
+new `v3.x.y` tag, and should not move `v3`.
 
 Breaking changes (e.g. a renamed input) bump the major version. The
 old major tag stays in place so existing callers keep working until
@@ -101,42 +101,43 @@ concurrency:
 jobs:
   tests:
     name: "Tests"
-    strategy:
-      fail-fast: false
-      matrix:
-        version:
-          - 'lts' # minimal supported version
-          - '1' # latest released Julia version
-        # optionally, you can specify the group of tests to run
-        # this uses multiple jobs to run the tests in parallel
-        # if not specified, all tests will be run
-        group:
-          - 'core'
-          - 'optional'
-        os:
-          - ubuntu-latest
-          - macOS-latest
-          - windows-latest
-    uses: "ITensor/ITensorActions/.github/workflows/Tests.yml@v2"
-    with:
-      group: "${{ matrix.group }}"
-      julia-version: "${{ matrix.version }}"
-      os: "${{ matrix.os }}"
+    uses: "ITensor/ITensorActions/.github/workflows/Tests.yml@v3"
     secrets:
       CODECOV_TOKEN: ${{ secrets.CODECOV_TOKEN }}
 ```
 
+The workflow builds its own test matrix: one job for each Julia version, runner and test
+group. By default that is Julia `lts` and `1` on `ubuntu-latest` and `windows-latest`. macOS
+is left out of the default because its runners are scarce and often hang; a package that needs
+it, or any other change to the matrix, passes JSON arrays:
+
+```yaml
+    uses: "ITensor/ITensorActions/.github/workflows/Tests.yml@v3"
+    with:
+      julia-versions: '["lts", "1"]'
+      os: '["ubuntu-latest", "macOS-latest", "windows-latest"]'
+      # Each group is exposed to the tests as the `GROUP` environment variable.
+      groups: '["core", "optional"]'
+```
+
+### Migrating from v2
+
+In v2 the caller built the matrix and passed one `julia-version`, `os` and `group` per job.
+In v3, delete the caller's `strategy: matrix:` block and those three inputs, and pass
+`julia-versions`, `os` or `groups` only to change the defaults. The deprecated `project` input is
+removed, so use `subdir` instead. Every other input is unchanged.
+
 ### Draft PR behavior
 
-By default, when a pull request is a draft, the Tests workflow only runs the
-`ubuntu-latest` / Julia `1` (latest version) combination and skips all other
-matrix entries. This gives fast feedback while saving CI minutes.
+By default, when a pull request is a draft, the Tests workflow only runs Julia
+`1` on the first runner of `os` (`ubuntu-latest` by default), for every test
+group. This gives fast feedback while saving CI minutes.
 
 This is controlled by the `run-all-on-draft` input (default: `false`). To run
 the full matrix even on draft PRs, set it to `true`:
 
 ```yaml
-    uses: "ITensor/ITensorActions/.github/workflows/Tests.yml@v2"
+    uses: "ITensor/ITensorActions/.github/workflows/Tests.yml@v3"
     with:
       run-all-on-draft: true
       # ...
@@ -146,16 +147,15 @@ the full matrix even on draft PRs, set it to `true`:
 
 | Input | Type | Default | Description |
 |---|---|---|---|
-| `julia-version` | string | `"1"` | Julia version passed to `julia-actions/setup-julia`. |
+| `julia-versions` | string | `'["lts", "1"]'` | JSON array of Julia versions, each passed to `julia-actions/setup-julia`. |
 | `julia-arch` | string | runner arch | Architecture of Julia to be used. |
 | `subdir` | string | `""` | Subdirectory containing the package's Project.toml (for an in-tree subpackage). When set, Julia activates `<subdir>` for buildpkg and runtest, and `<subdir>` is auto-appended to `paths` so the per-package classify-pr step considers files inside it as in-scope. |
-| `project` | string | `"@."` | Deprecated alias for `subdir`. Value passed to Julia's `--project` flag. Set `subdir` instead; will be removed in a future major release. |
-| `group` | string | `""` | Test group selector. Exposed to tests via the `GROUP` environment variable so a `runtests.jl` can selectively run a subset. |
+| `groups` | string | `'[""]'` | JSON array of test groups. Each is exposed to the tests via the `GROUP` environment variable so a `runtests.jl` can selectively run a subset. The default runs the whole suite once. |
 | `test-args` | string | `""` | Newline-separated arguments forwarded to `Pkg.test(; test_args=...)` (via `julia-actions/julia-runtest`'s `test_args` input). Useful when `runtests.jl` selects test groups via `ARGS` rather than the `GROUP` env-var. |
 | `paths` | string | `""` | Positive scope for the substantive-PR check: a file triggers tests iff it equals one of these paths or starts with `<path>/`. Newline-separated. Mutually exclusive with `exclude-paths`. The `subdir` input (if set) is auto-appended. |
 | `exclude-paths` | string | `.gitignore`<br>`.pre-commit-config.yaml` | Negative scope: a file does NOT trigger tests if it matches one of these paths. Default ignores pure metadata files only — workflow file edits (`.github/workflows/**`) do count, by design. Override entirely (defaults are not implicitly preserved). |
-| `self-hosted` | bool | `false` | Run on a self-hosted runner instead of `os`. |
-| `os` | string | `"ubuntu-latest"` | Runner image used when `self-hosted` is `false`. |
+| `self-hosted` | bool | `false` | Run on a self-hosted runner instead of the `os` runners. |
+| `os` | string | `'["ubuntu-latest", "windows-latest"]'` | JSON array of runner images, used when `self-hosted` is `false`. |
 | `nthreads` | number | `1` | Value of `JULIA_NUM_THREADS`. |
 | `cache` | bool | `true` | Use `julia-actions/cache`. |
 | `buildpkg` | bool | `true` | Run `julia-actions/julia-buildpkg` before testing. |
@@ -165,7 +165,7 @@ the full matrix even on draft PRs, set it to `true`:
 | `julia-runtest-depwarn` | string | `"yes"` | Value passed to `julia-runtest`'s `--depwarn` flag. |
 | `continue-on-error` | bool | `false` | Prevent the job from failing when tests fail. Also implicitly true for `julia-version: nightly`. |
 | `timeout-minutes` | number | `60` | Maximum job runtime. |
-| `run-all-on-draft` | bool | `false` | Run the full matrix on draft PRs. When `false`, draft PRs run only the `ubuntu-latest` / Julia `1` combination. |
+| `run-all-on-draft` | bool | `false` | Run the full matrix on draft PRs. When `false`, draft PRs run only Julia `1` on the first runner of `os`. |
 | `apt-packages` | string | `""` | Space-separated apt packages to install on Ubuntu runners before Julia setup (e.g. `xvfb libgl1`). Ignored on non-Linux runners. |
 | `test-prefix` | string | `""` | Prefix inserted in front of the `julia` invocation that runs the tests. Example: `xvfb-run -a -s "-screen 0 1024x768x24" ` for GUI-dependent tests. |
 | `extra-env` | string | `""` | Multi-line `KEY=VALUE` pairs exported into the job's environment (via `$GITHUB_ENV`) before the test step. |
@@ -211,7 +211,7 @@ concurrency:
 jobs:
   build-and-deploy-docs:
     name: "Documentation"
-    uses: "ITensor/ITensorActions/.github/workflows/Documentation.yml@v2"
+    uses: "ITensor/ITensorActions/.github/workflows/Documentation.yml@v3"
     secrets: "inherit"
 ```
 
@@ -274,7 +274,7 @@ on:
 jobs:
   format-check:
     name: "Format Check"
-    uses: "ITensor/ITensorActions/.github/workflows/FormatCheck.yml@v2"
+    uses: "ITensor/ITensorActions/.github/workflows/FormatCheck.yml@v3"
     with:
       directory: "." # Customize this to check a specific directory
 ```
@@ -296,7 +296,7 @@ jobs:
     permissions:
       pull-requests: write
       actions: read
-    uses: "ITensor/ITensorActions/.github/workflows/FormatCheckComment.yml@v2"
+    uses: "ITensor/ITensorActions/.github/workflows/FormatCheckComment.yml@v3"
     secrets: inherit
 ```
 
@@ -348,7 +348,7 @@ permissions:
 jobs:
   format-pull-request:
     name: "Format Pull Request"
-    uses: "ITensor/ITensorActions/.github/workflows/FormatPullRequest.yml@v2"
+    uses: "ITensor/ITensorActions/.github/workflows/FormatPullRequest.yml@v3"
     with:
       directory: "." # Customize this to check a specific directory
       # trigger: "/format" # Customize the on-demand trigger phrase (default: "/format")
@@ -380,7 +380,7 @@ on:
 jobs:
   format-check:
     name: "Literate Check"
-    uses: "ITensor/ITensorActions/.github/workflows/LiterateCheck.yml@v2"
+    uses: "ITensor/ITensorActions/.github/workflows/LiterateCheck.yml@v3"
 ```
 
 ### Inputs
@@ -422,7 +422,7 @@ permissions:
 jobs:
   compat-helper:
     name: "CompatHelper"
-    uses: "ITensor/ITensorActions/.github/workflows/CompatHelper.yml@v2"
+    uses: "ITensor/ITensorActions/.github/workflows/CompatHelper.yml@v3"
     with:
       localregistry: "https://github.com/ITensor/ITensorRegistry.git"
     secrets: inherit
@@ -468,7 +468,7 @@ on:
 jobs:
   integration-test:
     name: "IntegrationTest"
-    uses: "ITensor/ITensorActions/.github/workflows/IntegrationTest.yml@v2"
+    uses: "ITensor/ITensorActions/.github/workflows/IntegrationTest.yml@v3"
     secrets: "inherit"
     with:
       localregistry: "https://github.com/ITensor/ITensorRegistry.git"
@@ -498,7 +498,7 @@ repository root:
 jobs:
   integration-test:
     name: "IntegrationTest"
-    uses: "ITensor/ITensorActions/.github/workflows/IntegrationTest.yml@v2"
+    uses: "ITensor/ITensorActions/.github/workflows/IntegrationTest.yml@v3"
     with:
       localregistry: "https://github.com/ITensor/ITensorRegistry.git"
       pkgs: |
@@ -548,7 +548,7 @@ push events use the PAT to clone; fork PRs do not see the PAT.
 jobs:
   integration-test:
     name: "IntegrationTest"
-    uses: "ITensor/ITensorActions/.github/workflows/IntegrationTest.yml@v2"
+    uses: "ITensor/ITensorActions/.github/workflows/IntegrationTest.yml@v3"
     secrets: "inherit"
     with:
       localregistry: "https://github.com/ITensor/ITensorRegistry.git"
@@ -574,7 +574,7 @@ This is controlled by the `run-on-draft` input (default: `false`). To run
 integration tests even on draft PRs, set it to `true`:
 
 ```yaml
-    uses: "ITensor/ITensorActions/.github/workflows/IntegrationTest.yml@v2"
+    uses: "ITensor/ITensorActions/.github/workflows/IntegrationTest.yml@v3"
     with:
       run-on-draft: true
       # ...
@@ -595,7 +595,7 @@ jobs:
     if: |
       github.event.issue.pull_request &&
       contains(fromJSON('["OWNER", "COLLABORATOR", "MEMBER"]'), github.event.comment.author_association)
-    uses: ITensor/ITensorActions/.github/workflows/IntegrationTestRequest.yml@v2
+    uses: ITensor/ITensorActions/.github/workflows/IntegrationTestRequest.yml@v3
     with:
       localregistry: https://github.com/ITensor/ITensorRegistry.git
 ```
@@ -641,7 +641,7 @@ on:
 jobs:
   version-check:
     name: "Version Check"
-    uses: "ITensor/ITensorActions/.github/workflows/VersionCheck.yml@v2"
+    uses: "ITensor/ITensorActions/.github/workflows/VersionCheck.yml@v3"
     with:
       localregistry: https://github.com/ITensor/ITensorRegistry.git
 ```
@@ -712,7 +712,7 @@ on:
 jobs:
   check-compat-bounds:
     name: "Check Compat Bounds"
-    uses: "ITensor/ITensorActions/.github/workflows/CheckCompatBounds.yml@v2"
+    uses: "ITensor/ITensorActions/.github/workflows/CheckCompatBounds.yml@v3"
     with:
       localregistry: https://github.com/ITensor/ITensorRegistry.git
 ```
@@ -735,7 +735,7 @@ jobs:
 Example — restrict the check to CompatHelper/Dependabot PRs only:
 
 ```yaml
-    uses: "ITensor/ITensorActions/.github/workflows/CheckCompatBounds.yml@v2"
+    uses: "ITensor/ITensorActions/.github/workflows/CheckCompatBounds.yml@v3"
     with:
       mode: auto
 ```
@@ -780,7 +780,7 @@ permissions:
 jobs:
   codeql:
     name: "CodeQL"
-    uses: "ITensor/ITensorActions/.github/workflows/CodeQL.yml@v2"
+    uses: "ITensor/ITensorActions/.github/workflows/CodeQL.yml@v3"
 ```
 
 The caller-side `permissions:` block is mandatory. After the
@@ -882,7 +882,7 @@ permissions:
 
 jobs:
   Register:
-    uses: "ITensor/ITensorActions/.github/workflows/Registrator.yml@v2"
+    uses: "ITensor/ITensorActions/.github/workflows/Registrator.yml@v3"
     with:
       localregistry: "ITensor/ITensorRegistry" # omit if package is in General
     secrets: "inherit"
@@ -940,7 +940,7 @@ env:
 jobs:
   TagBot:
     if: "github.event_name == 'workflow_dispatch' || github.actor == 'JuliaTagBot'"
-    uses: "ITensor/ITensorActions/.github/workflows/TagBot.yml@v2"
+    uses: "ITensor/ITensorActions/.github/workflows/TagBot.yml@v3"
     secrets: inherit
 ```
 
@@ -990,7 +990,7 @@ env:
 jobs:
   TagBot:
     if: "github.event_name == 'workflow_dispatch' || github.actor == 'JuliaTagBot'"
-    uses: "ITensor/ITensorActions/.github/workflows/TagBot.yml@v2"
+    uses: "ITensor/ITensorActions/.github/workflows/TagBot.yml@v3"
     with:
       subdirs: '["NDTensors"]'
     secrets: inherit
