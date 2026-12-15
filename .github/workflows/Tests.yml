@@ -3,9 +3,9 @@ name: "Tests"
 on:
   workflow_call:
     inputs:
-      julia-version:
-        description: "Julia version"
-        default: "1"
+      julia-versions:
+        description: "JSON array of Julia versions to test, e.g. '[\"lts\", \"1\"]'. One job runs per Julia version, runner and test group."
+        default: '["lts", "1"]'
         required: false
         type: string
       julia-arch:
@@ -17,19 +17,19 @@ on:
         default: "@."
         required: false
         type: string
-      group:
-        description: "The 'GROUP' of tests that need to be run. This will requires an ENV `GROUP` to be (conditionally) defined within your package tests as well to selectively run groups of tests"
-        default: ""
+      groups:
+        description: "JSON array of test groups, each exposed to the tests as the `GROUP` environment variable, e.g. '[\"core\", \"optional\"]'. The default runs the whole suite once, with `GROUP` empty."
+        default: '[""]'
         required: false
         type: string
       self-hosted:
-        description: "Run the job needs on a self hosted machine"
+        description: "Run on a self-hosted runner instead of the `os` runners"
         default: false
         required: false
         type: boolean
       os:
-        description: "The machine configuration on which the job needs to be run"
-        default: "ubuntu-latest"
+        description: "JSON array of runner images to test on, e.g. '[\"ubuntu-latest\", \"macOS-latest\", \"windows-latest\"]'. macOS is left out of the default because its runners are scarce and often hang."
+        default: '["ubuntu-latest", "windows-latest"]'
         required: false
         type: string
       nthreads:
@@ -99,7 +99,7 @@ on:
         required: false
         type: number
       run-all-on-draft:
-        description: "When true, run the full test matrix even on draft PRs"
+        description: "When true, run the full test matrix even on draft PRs. When false, a draft PR runs only Julia `1` (or the first of `julia-versions` if `1` is not listed) on the first runner of `os`, for every test group."
         default: false
         required: false
         type: boolean
@@ -128,16 +128,51 @@ on:
         required: true
 
 jobs:
+  matrix:
+    name: "Test matrix"
+    permissions: {}
+    runs-on: ubuntu-latest
+    outputs:
+      include: ${{ steps.build.outputs.include }}
+    steps:
+      - id: build
+        shell: bash
+        env:
+          JULIA_VERSIONS: ${{ inputs.julia-versions }}
+          RUNNERS: ${{ inputs.self-hosted && '["self-hosted"]' || inputs.os }}
+          TEST_GROUPS: ${{ inputs.groups }}
+          DRAFT_ONLY: ${{ github.event.pull_request.draft == true && !inputs.run-all-on-draft }}
+        run: |
+          set -euo pipefail
+          for name in JULIA_VERSIONS RUNNERS TEST_GROUPS; do
+            if ! jq -e 'type == "array" and length > 0 and all(type == "string")' <<<"${!name}" >/dev/null 2>&1; then
+              echo "::error::Expected a non-empty JSON array of strings for $name, got: ${!name}"
+              exit 1
+            fi
+          done
+          include=$(jq -n -c \
+            --argjson versions "$JULIA_VERSIONS" --argjson runners "$RUNNERS" --argjson groups "$TEST_GROUPS" \
+            '[$versions[] as $v | $runners[] as $o | $groups[] as $g | {version: $v, os: $o, group: $g}]')
+          if [[ "$DRAFT_ONLY" == "true" ]]; then
+            include=$(jq -c \
+              --argjson versions "$JULIA_VERSIONS" --argjson runners "$RUNNERS" \
+              '(if ($versions | index("1")) then "1" else $versions[0] end) as $v
+              | map(select(.version == $v and .os == $runners[0]))' <<<"$include")
+          fi
+          echo "include=$include" >> "$GITHUB_OUTPUT"
+          echo "Test matrix: $include"
+
   tests:
-    name: "Julia ${{ inputs.julia-version }} - ${{ inputs.self-hosted && 'self-hosted' || inputs.os }} ${{ inputs.group != '' && format(' - {0}', inputs.group) || '' }}"
+    needs: matrix
+    name: "Julia ${{ matrix.version }} - ${{ matrix.os }}${{ matrix.group != '' && format(' - {0}', matrix.group) || '' }}"
     permissions:
       contents: read
-    if: >-
-      !github.event.pull_request.draft
-      || inputs.run-all-on-draft
-      || (inputs.os == 'ubuntu-latest' && inputs.julia-version == '1')
-    continue-on-error: ${{ inputs.continue-on-error || inputs.julia-version == 'nightly' }}
-    runs-on: "${{ inputs.self-hosted && 'self-hosted' || inputs.os }}"
+    strategy:
+      fail-fast: false
+      matrix:
+        include: ${{ fromJSON(needs.matrix.outputs.include) }}
+    continue-on-error: ${{ inputs.continue-on-error || matrix.version == 'nightly' }}
+    runs-on: ${{ matrix.os }}
     timeout-minutes: ${{ inputs.timeout-minutes }}
     steps:
       - uses: ITensor/ITensorActions/.github/actions/classify-pr@main
@@ -169,11 +204,11 @@ jobs:
           # shellcheck disable=SC2086
           sudo apt-get install -y $APT_PACKAGES
 
-      - name: "Setup Julia ${{ inputs.julia-version }}"
+      - name: "Setup Julia ${{ matrix.version }}"
         if: "${{ steps.classify.outputs.triggers == 'true' }}"
         uses: julia-actions/setup-julia@v3
         with:
-          version: "${{ inputs.julia-version }}"
+          version: "${{ matrix.version }}"
           arch: "${{ inputs.julia-arch || runner.arch }}"
 
       - uses: julia-actions/cache@v3
@@ -207,7 +242,7 @@ jobs:
         run: |
           printf '%s\n' "$EXTRA_ENV" >> "$GITHUB_ENV"
 
-      - name: "Run tests ${{ inputs.self-hosted && '' || format('on {0}', inputs.os) }} with Julia v${{ inputs.julia-version }}"
+      - name: "Run tests on ${{ matrix.os }} with Julia v${{ matrix.version }}"
         if: "${{ steps.classify.outputs.triggers == 'true' }}"
         uses: julia-actions/julia-runtest@v1
         with:
@@ -222,16 +257,16 @@ jobs:
           # treat bot-authored bump PRs as failing whenever LTS can't reach
           # the upper-end compat, even when we are fine with the bump being
           # aspirational on LTS while working on current Julia.
-          force_latest_compatible_version: "${{ inputs.julia-version == 'lts' && 'false' || 'auto' }}"
+          force_latest_compatible_version: "${{ matrix.version == 'lts' && 'false' || 'auto' }}"
         env:
-          GROUP: "${{ inputs.group }}"
+          GROUP: "${{ matrix.group }}"
           JULIA_NUM_THREADS: "${{ inputs.nthreads }}"
 
       - name: "Upload artifacts"
         if: "${{ always() && steps.classify.outputs.triggers == 'true' && inputs.upload-artifacts-path != '' }}"
         uses: actions/upload-artifact@v7
         with:
-          name: "artifacts-${{ inputs.os }}-julia-${{ inputs.julia-version }}${{ inputs.group != '' && format('-{0}', inputs.group) || '' }}"
+          name: "artifacts-${{ matrix.os }}-julia-${{ matrix.version }}${{ matrix.group != '' && format('-{0}', matrix.group) || '' }}"
           path: "${{ inputs.upload-artifacts-path }}"
 
       - uses: julia-actions/julia-processcoverage@v1
