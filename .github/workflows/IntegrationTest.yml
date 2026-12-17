@@ -44,6 +44,16 @@ on:
         default: false
         required: false
         type: boolean
+      cache:
+        description: "Cache each downstream package's depot (packages, artifacts and compiled package images) with julia-actions/cache, one cache per downstream package."
+        default: true
+        required: false
+        type: boolean
+      cpu-target:
+        description: "Value for `JULIA_CPU_TARGET`, set before any package is precompiled. The default 'generic' makes cached package images work on runners with a different CPU. Also added to the cache key, so a cache built for another target is never restored. Set to '' to leave `JULIA_CPU_TARGET` unset and compile for the runner's own CPU."
+        default: "generic"
+        required: false
+        type: string
     secrets:
       INTEGRATIONTEST_PAT:
         description: "GitHub PAT for cloning private repositories via HTTPS."
@@ -150,6 +160,24 @@ jobs:
         with:
           version: ${{ inputs.julia-version }}
           arch: x64
+      - name: "Set the CPU target"
+        if: "${{ steps.classify.outputs.triggers == 'true' && steps.gate.outputs.skip != 'true' && inputs.cpu-target != '' }}"
+        shell: "bash"
+        env:
+          CPU_TARGET: ${{ inputs.cpu-target }}
+        run: |
+          printf 'JULIA_CPU_TARGET=%s\n' "$CPU_TARGET" >> "$GITHUB_ENV"
+      - uses: julia-actions/cache@v3
+        if: "${{ steps.classify.outputs.triggers == 'true' && steps.gate.outputs.skip != 'true' && inputs.cache }}"
+        with:
+          # The matrix value (the downstream package) is part of the key, so
+          # each downstream package restores its own depot. See Tests.yml for
+          # why the CPU target is in the name and why a local registry is not
+          # cached.
+          cache-name: "julia-cache;workflow=${{ github.workflow }};job=${{ github.job }}${{ inputs.cpu-target != '' && format(';cpu-target={0}', inputs.cpu-target) || '' }}"
+          cache-registries: "${{ inputs.localregistry == '' }}"
+          token: "${{ secrets.GITHUB_TOKEN }}"
+          save-always: false
       - name: "Configure git authentication for private repository"
         if: "${{ steps.classify.outputs.triggers == 'true' && steps.gate.outputs.skip != 'true' }}"
         env:
