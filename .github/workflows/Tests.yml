@@ -113,6 +113,11 @@ on:
         default: ""
         required: false
         type: string
+      cpu-target:
+        description: "Value for `JULIA_CPU_TARGET`, set before any package is precompiled, e.g. 'generic' so cached package images work on runners with a different CPU. Also added to the cache key, so a cache built for another target is never restored. The default leaves `JULIA_CPU_TARGET` unset."
+        default: ""
+        required: false
+        type: string
       upload-artifacts-path:
         description: "Path (file or directory) to upload as an artifact after the test step. Uploads always run (on success or failure) when set. Artifact name is auto-generated per os/julia-version."
         default: ""
@@ -206,9 +211,23 @@ jobs:
           version: "${{ matrix.version }}"
           arch: "${{ inputs.julia-arch || runner.arch }}"
 
+      - name: "Set the CPU target"
+        if: "${{ steps.classify.outputs.triggers == 'true' && inputs.cpu-target != '' }}"
+        shell: "bash"
+        env:
+          CPU_TARGET: ${{ inputs.cpu-target }}
+        run: |
+          printf 'JULIA_CPU_TARGET=%s\n' "$CPU_TARGET" >> "$GITHUB_ENV"
+
       - uses: julia-actions/cache@v3
         if: "${{ steps.classify.outputs.triggers == 'true' && inputs.cache }}"
         with:
+          # Package images built for one CPU target can't be loaded by a job
+          # with another: precompiling a dependent package then fails with
+          # "Precompiled image ... not available with flags" instead of
+          # rebuilding. Keying on the target keeps such a cache from being
+          # restored. Without `cpu-target` this is the action's default name.
+          cache-name: "julia-cache;workflow=${{ github.workflow }};job=${{ github.job }}${{ inputs.cpu-target != '' && format(';cpu-target={0}', inputs.cpu-target) || '' }}"
           # A local registry lives in the depot as a git clone, unlike General's
           # packed form, and `Pkg.Registry.update` advances it by rebasing onto
           # `origin/main`. A clone that once fails to rebase stays broken, and the
