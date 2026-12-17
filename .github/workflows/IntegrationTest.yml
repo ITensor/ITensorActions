@@ -45,13 +45,13 @@ on:
         required: false
         type: boolean
       cache:
-        description: "Cache each downstream package's depot (packages, artifacts and compiled package images) with julia-actions/cache, one cache per downstream package. Off by default because every downstream package adds a cache of several hundred MB per branch to the repository's 10 GB cache budget."
-        default: false
+        description: "Cache each downstream package's depot (packages, artifacts and compiled package images) with julia-actions/cache, one cache per downstream package."
+        default: true
         required: false
         type: boolean
       cpu-target:
-        description: "Value for `JULIA_CPU_TARGET`, set before any package is precompiled, e.g. 'generic' so cached package images work on runners with a different CPU. Also added to the cache key, so a cache built for another target is never restored. The default leaves `JULIA_CPU_TARGET` unset."
-        default: ""
+        description: "Value for `JULIA_CPU_TARGET`, set before any package is precompiled. The default 'generic' makes cached package images work on runners with a different CPU. Also added to the cache key, so a cache built for another target is never restored. Set to '' to leave `JULIA_CPU_TARGET` unset and compile for the runner's own CPU."
+        default: "generic"
         required: false
         type: string
     secrets:

@@ -169,7 +169,7 @@ the full matrix even on draft PRs, set it to `true`:
 | `apt-packages` | string | `""` | Space-separated apt packages to install on Ubuntu runners before Julia setup (e.g. `xvfb libgl1`). Ignored on non-Linux runners. |
 | `test-prefix` | string | `""` | Prefix inserted in front of the `julia` invocation that runs the tests. Example: `xvfb-run -a -s "-screen 0 1024x768x24" ` for GUI-dependent tests. |
 | `extra-env` | string | `""` | Multi-line `KEY=VALUE` pairs exported into the job's environment (via `$GITHUB_ENV`) before the test step. |
-| `cpu-target` | string | `""` | `JULIA_CPU_TARGET` for the job, set before any package is precompiled. Use `"generic"` so cached package images work on runners with a different CPU. The target is added to the cache key, so a cache built for another target is never restored. |
+| `cpu-target` | string | `"generic"` | `JULIA_CPU_TARGET` for the job, set before any package is precompiled. The default makes cached package images work on runners with a different CPU. The target is added to the cache key, so a cache built for another target is never restored. Set to `""` to compile for the runner's own CPU. |
 | `upload-artifacts-path` | string | `""` | When set, uploads the given file or directory as a per-matrix-cell artifact after tests run (on success or failure). |
 
 ### Secrets
@@ -613,8 +613,8 @@ jobs:
 | `paths` | string | `""` | Positive scope for the substantive-PR check: a file triggers IntegrationTest iff it equals one of these paths or starts with `<path>/`. Newline-separated. Mutually exclusive with `exclude-paths`. The `subdir` input (if set) is auto-appended. |
 | `exclude-paths` | string | `.gitignore`<br>`.pre-commit-config.yaml` | Negative scope: a file does NOT trigger IntegrationTest if it matches one of these. Default ignores pure metadata files only. Override entirely. |
 | `run-on-draft` | bool | `false` | Run integration tests on draft PRs. When `false`, draft PRs skip integration tests entirely. |
-| `cache` | bool | `false` | Cache each downstream package's depot with `julia-actions/cache`, one cache per downstream package. Off by default because each downstream package adds several hundred MB per branch to the repository's 10 GB cache budget. |
-| `cpu-target` | string | `""` | `JULIA_CPU_TARGET` for the job, as in Tests. Use `"generic"` so cached package images work on runners with a different CPU. The target is added to the cache key. |
+| `cache` | bool | `true` | Cache each downstream package's depot with `julia-actions/cache`, one cache per downstream package. |
+| `cpu-target` | string | `"generic"` | `JULIA_CPU_TARGET` for the job, as in Tests. Set to `""` to compile for the runner's own CPU. |
 
 The companion `IntegrationTestRequest.yml` workflow (used for the `/integrationtest ...` comment trigger shown above) has its own inputs:
 
