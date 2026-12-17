@@ -141,8 +141,12 @@ jobs:
           import Pkg
           project_file = "Project.toml"
           project = Pkg.Types.read_project(project_file)
-          project.version = Base.nextpatch(project.version)
-          Pkg.Types.write_project(project, project_file)
+          # A prerelease version is still accumulating changes for its release, and
+          # `nextpatch` would strip the suffix and trigger that release.
+          if isempty(project.version.prerelease)
+              project.version = Base.nextpatch(project.version)
+              Pkg.Types.write_project(project, project_file)
+          end
 
       - name: "Stage changes (including new files)"
         if: github.event_name != 'issue_comment' && steps.changes.outputs.changes == 'true'
