@@ -199,7 +199,7 @@ jobs:
     runs-on: ${{ matrix.os }}
     timeout-minutes: ${{ inputs.timeout-minutes }}
     steps:
-      - uses: ITensor/ITensorActions/.github/actions/classify-pr@main
+      - uses: ITensor/ITensorActions/.github/actions/classify-pr@b5ce947470db4b0d94fbd261114c70bd7e8cde2b
         id: classify
         with:
           # `subdir` (the package being tested) is auto-appended to
