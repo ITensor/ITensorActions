@@ -37,6 +37,11 @@ on:
         default: true
         required: false
         type: boolean
+      cpu-target:
+        description: "Value for `JULIA_CPU_TARGET`, set before any package is precompiled, as in `Tests.yml`. The default 'generic' makes cached package images work on runners with a different CPU, and the target is added to the cache key. Set to '' to compile for the runner's own CPU."
+        default: "generic"
+        required: false
+        type: string
       coverage:
         description: "Collect and generate code coverage-related information"
         default: true
@@ -94,9 +99,19 @@ jobs:
         with:
           version: "${{ inputs.julia-version }}"
 
+      - name: "Set the CPU target"
+        if: "${{ inputs.cpu-target != '' }}"
+        shell: "bash"
+        env:
+          CPU_TARGET: ${{ inputs.cpu-target }}
+        run: |
+          printf 'JULIA_CPU_TARGET=%s\n' "$CPU_TARGET" >> "$GITHUB_ENV"
+
       - uses: julia-actions/cache@v3
         if: "${{ inputs.cache }}"
         with:
+          # See `Tests.yml` for why the CPU target is part of the cache name.
+          cache-name: "julia-cache;workflow=${{ github.workflow }};job=${{ github.job }}${{ inputs.cpu-target != '' && format(';cpu-target={0}', inputs.cpu-target) || '' }}"
           # A local registry lives in the depot as a git clone, unlike General's
           # packed form, and `Pkg.Registry.update` advances it by rebasing onto
           # `origin/main`. A clone that once fails to rebase stays broken, and the

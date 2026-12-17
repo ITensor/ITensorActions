@@ -156,11 +156,13 @@ the full matrix even on draft PRs, set it to `true`:
 | `exclude-paths` | string | `.gitignore`<br>`.pre-commit-config.yaml` | Negative scope: a file does NOT trigger tests if it matches one of these paths. Default ignores pure metadata files only — workflow file edits (`.github/workflows/**`) do count, by design. Override entirely (defaults are not implicitly preserved). |
 | `self-hosted` | bool | `false` | Run on a self-hosted runner instead of the `os` runners. |
 | `os` | string | `'["ubuntu-latest", "windows-latest"]'` | JSON array of runner images, used when `self-hosted` is `false`. |
+| `exclude` | string | `'[{"os": "windows-latest", "version": "lts"}]'` | JSON array of objects naming jobs to drop from the matrix. A job is dropped if it matches every key (`version`, `os`, `group`) of some object. The default skips LTS on Windows. Use `'[]'` for the full matrix. |
 | `nthreads` | number | `1` | Value of `JULIA_NUM_THREADS`. |
 | `cache` | bool | `true` | Use `julia-actions/cache`. |
 | `buildpkg` | bool | `true` | Run `julia-actions/julia-buildpkg` before testing. |
 | `localregistry` | string | `""` | Newline-separated list of extra registry URLs to add before resolving (forwarded to `julia-actions/julia-buildpkg`). |
 | `coverage` | bool | `true` | Collect coverage and upload via Codecov. |
+| `coverage-all-jobs` | bool | `false` | When `false`, only the Julia `1` job (or the first version) on the first runner collects coverage, for every test group. Collecting it slows the tests, and on Julia 1.10 it stops cached package images from being used. |
 | `coverage-directories` | string | `"src,ext"` | Comma-separated list of directories scanned by `julia-actions/julia-processcoverage`. |
 | `julia-runtest-depwarn` | string | `"yes"` | Value passed to `julia-runtest`'s `--depwarn` flag. |
 | `continue-on-error` | bool | `false` | Prevent the job from failing when tests fail. Also implicitly true for `julia-version: nightly`. |
@@ -227,6 +229,7 @@ jobs:
 | `self-hosted` | bool | `false` | Run on a self-hosted runner instead of `os`. |
 | `os` | string | `"ubuntu-latest"` | Runner image used when `self-hosted` is `false`. |
 | `cache` | bool | `true` | Use `julia-actions/cache`. |
+| `cpu-target` | string | `"generic"` | `JULIA_CPU_TARGET` for the job, as in Tests. Set to `""` to compile for the runner's own CPU. |
 | `coverage` | bool | `true` | Collect coverage from doctests and upload to Codecov. |
 | `coverage-directories` | string | `"src,ext"` | Comma-separated list of directories scanned by `julia-actions/julia-processcoverage`. |
 | `continue-on-error` | bool | `false` | Prevent the job from failing if the docs build fails. |

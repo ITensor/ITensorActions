@@ -52,6 +52,16 @@ on:
         default: true
         required: false
         type: boolean
+      coverage-all-jobs:
+        description: "When false, coverage (if `coverage` is on) is collected only on the Julia `1` job (or the first of `julia-versions` if `1` is not listed) on the first runner of `os`, for every test group. Collecting it slows the tests down, and on Julia 1.10 it also stops cached package images from being used. When true, every job collects it."
+        default: false
+        required: false
+        type: boolean
+      exclude:
+        description: "JSON array of objects naming jobs to drop from the test matrix. A job is dropped if it matches every key of some object, e.g. '[{\"os\": \"windows-latest\", \"version\": \"lts\"}]' (the default, since Windows runners are slow and LTS on Linux catches the same problems). Keys are `version`, `os` and `group`. Use '[]' to run the full matrix."
+        default: '[{"os": "windows-latest", "version": "lts"}]'
+        required: false
+        type: string
       coverage-directories:
         description: "Comma-separated list of directories where the julia-processcoverage action will look for coverage information (e.g. `src,examples`)"
         default: "src,ext"
@@ -141,6 +151,8 @@ jobs:
           JULIA_VERSIONS: ${{ inputs.julia-versions }}
           RUNNERS: ${{ inputs.self-hosted && '["self-hosted"]' || inputs.os }}
           TEST_GROUPS: ${{ inputs.groups }}
+          EXCLUDE: ${{ inputs.exclude }}
+          COVERAGE_ALL_JOBS: ${{ inputs.coverage-all-jobs }}
           DRAFT_ONLY: ${{ github.event.pull_request.draft == true && !inputs.run-all-on-draft }}
         run: |
           set -euo pipefail
@@ -150,14 +162,26 @@ jobs:
               exit 1
             fi
           done
+          if ! jq -e 'type == "array" and all(type == "object")' <<<"$EXCLUDE" >/dev/null 2>&1; then
+            echo "::error::Expected a JSON array of objects for exclude, got: $EXCLUDE"
+            exit 1
+          fi
+          # The primary job, Julia `1` (or the first version) on the first
+          # runner, is the one drafts run and the one that collects coverage.
           include=$(jq -n -c \
             --argjson versions "$JULIA_VERSIONS" --argjson runners "$RUNNERS" --argjson groups "$TEST_GROUPS" \
-            '[$versions[] as $v | $runners[] as $o | $groups[] as $g | {version: $v, os: $o, group: $g}]')
+            --argjson exclude "$EXCLUDE" --argjson coverage_all "$COVERAGE_ALL_JOBS" \
+            '(if ($versions | index("1")) then "1" else $versions[0] end) as $pv
+            | [$versions[] as $v | $runners[] as $o | $groups[] as $g | {version: $v, os: $o, group: $g}]
+            | map(select(. as $job | $exclude | any(to_entries | all(.value == $job[.key])) | not))
+            | map(. + {primary: (.version == $pv and .os == $runners[0])})
+            | map(. + {coverage: ($coverage_all or .primary)})')
+          if [[ "$(jq length <<<"$include")" == 0 ]]; then
+            echo "::error::exclude removed every job from the test matrix"
+            exit 1
+          fi
           if [[ "$DRAFT_ONLY" == "true" ]]; then
-            include=$(jq -c \
-              --argjson versions "$JULIA_VERSIONS" --argjson runners "$RUNNERS" \
-              '(if ($versions | index("1")) then "1" else $versions[0] end) as $v
-              | map(select(.version == $v and .os == $runners[0]))' <<<"$include")
+            include=$(jq -c 'map(select(.primary))' <<<"$include")
           fi
           echo "include=$include" >> "$GITHUB_OUTPUT"
           echo "Test matrix: $include"
@@ -262,7 +286,7 @@ jobs:
         with:
           project: "${{ inputs.subdir != '' && inputs.subdir || '@.' }}"
           depwarn: "${{ inputs.julia-runtest-depwarn }}"
-          coverage: "${{ inputs.coverage }}"
+          coverage: "${{ inputs.coverage && matrix.coverage }}"
           prefix: "${{ inputs.test-prefix }}"
           test_args: "${{ inputs.test-args }}"
           # On LTS, accept that newer dep versions may not be reachable —
@@ -284,13 +308,13 @@ jobs:
           path: "${{ inputs.upload-artifacts-path }}"
 
       - uses: julia-actions/julia-processcoverage@v1
-        if: "${{ steps.classify.outputs.triggers == 'true' && inputs.coverage }}"
+        if: "${{ steps.classify.outputs.triggers == 'true' && inputs.coverage && matrix.coverage }}"
         with:
           directories: "${{ inputs.coverage-directories }}"
 
       - name: "Report coverage with Codecov"
         uses: codecov/codecov-action@v7
-        if: "${{ steps.classify.outputs.triggers == 'true' && inputs.coverage }}"
+        if: "${{ steps.classify.outputs.triggers == 'true' && inputs.coverage && matrix.coverage }}"
         with:
           files: lcov.info
           token: "${{ secrets.CODECOV_TOKEN }}"
