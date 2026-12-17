@@ -613,6 +613,8 @@ jobs:
 | `paths` | string | `""` | Positive scope for the substantive-PR check: a file triggers IntegrationTest iff it equals one of these paths or starts with `<path>/`. Newline-separated. Mutually exclusive with `exclude-paths`. The `subdir` input (if set) is auto-appended. |
 | `exclude-paths` | string | `.gitignore`<br>`.pre-commit-config.yaml` | Negative scope: a file does NOT trigger IntegrationTest if it matches one of these. Default ignores pure metadata files only. Override entirely. |
 | `run-on-draft` | bool | `false` | Run integration tests on draft PRs. When `false`, draft PRs skip integration tests entirely. |
+| `cache` | bool | `false` | Cache each downstream package's depot with `julia-actions/cache`, one cache per downstream package. Off by default because each downstream package adds several hundred MB per branch to the repository's 10 GB cache budget. |
+| `cpu-target` | string | `""` | `JULIA_CPU_TARGET` for the job, as in Tests. Use `"generic"` so cached package images work on runners with a different CPU. The target is added to the cache key. |
 
 The companion `IntegrationTestRequest.yml` workflow (used for the `/integrationtest ...` comment trigger shown above) has its own inputs:
 
