@@ -169,6 +169,7 @@ the full matrix even on draft PRs, set it to `true`:
 | `apt-packages` | string | `""` | Space-separated apt packages to install on Ubuntu runners before Julia setup (e.g. `xvfb libgl1`). Ignored on non-Linux runners. |
 | `test-prefix` | string | `""` | Prefix inserted in front of the `julia` invocation that runs the tests. Example: `xvfb-run -a -s "-screen 0 1024x768x24" ` for GUI-dependent tests. |
 | `extra-env` | string | `""` | Multi-line `KEY=VALUE` pairs exported into the job's environment (via `$GITHUB_ENV`) before the test step. |
+| `cpu-target` | string | `""` | `JULIA_CPU_TARGET` for the job, set before any package is precompiled. Use `"generic"` so cached package images work on runners with a different CPU. The target is added to the cache key, so a cache built for another target is never restored. |
 | `upload-artifacts-path` | string | `""` | When set, uploads the given file or directory as a per-matrix-cell artifact after tests run (on success or failure). |
 
 ### Secrets
