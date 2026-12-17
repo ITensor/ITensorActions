@@ -1010,3 +1010,40 @@ the workflow behaves exactly as before — only top-level packages are tagged.
 | Secret | Required | Description |
 |---|---|---|
 | `TAGBOT_PAT` | No | Personal access token used to authenticate with GitHub. Falls back to the built-in `GITHUB_TOKEN` if not provided. |
+
+## CleanupCaches
+
+The CleanupCaches workflow deletes stale GitHub Actions caches. Each CI run
+saves its caches under a new key and nothing removes the old ones, so a
+repository's 10 GB cache budget fills up and GitHub starts evicting the caches
+on `main` that pull requests restore from. This workflow keeps only the newest
+cache of each job per branch and deletes the caches of closed pull requests.
+
+It only calls the GitHub API and never checks out the repository, so it can
+run after other workflows complete:
+
+```yaml
+name: "CleanupCaches"
+on:
+  workflow_run:
+    workflows:
+      - "Tests"
+      - "Documentation"
+      - "CheckCompatBounds"
+      - "FormatCheck"
+    types:
+      - "completed"
+  schedule:
+    - cron: "0 5 * * *"
+  workflow_dispatch:
+permissions:
+  actions: "write"
+  pull-requests: "read"
+jobs:
+  cleanup-caches:
+    name: "CleanupCaches"
+    uses: "ITensor/ITensorActions/.github/workflows/CleanupCaches.yml@v3"
+```
+
+The caller must grant `actions: write` (to delete caches) and
+`pull-requests: read` (to list open pull requests). The workflow has no inputs.

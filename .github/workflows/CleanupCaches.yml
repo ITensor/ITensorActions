@@ -1,0 +1,50 @@
+name: "CleanupCaches"
+
+# Deletes stale GitHub Actions caches in the caller's repository.
+#
+# `julia-actions/cache` saves a new cache under a fresh key on every run and
+# never deletes the old ones, so a repository's 10 GB cache budget fills up and
+# GitHub evicts the least recently used caches, often the ones on `main` that
+# pull requests restore from. This keeps only the newest cache of each job
+# (cache key with its `run_id` suffix removed) per branch, and deletes every
+# cache of a pull request that is no longer open.
+#
+# The caller must grant `actions: write` (to delete caches) and
+# `pull-requests: read` (to list open pull requests). It never checks out or
+# runs code from the repository, so it is safe to trigger from `workflow_run`.
+
+on:
+  workflow_call:
+
+jobs:
+  cleanup-caches:
+    name: "CleanupCaches"
+    runs-on: ubuntu-latest
+    permissions:
+      actions: write
+      pull-requests: read
+    # Runs triggered back to back would otherwise race to delete the same caches.
+    concurrency:
+      group: "cleanup-caches-${{ github.repository }}"
+      cancel-in-progress: false
+    steps:
+      - name: "Delete stale caches"
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+        run: |
+          open_prs=$(gh pr list -R "$REPO" --state open --limit 500 --json number -q '[.[].number]')
+          gh cache list -R "$REPO" --limit 1000 --json id,key,ref,createdAt |
+            jq -r --argjson open "$open_prs" '
+              map(. + {job: (.key | sub(";run_id=.*$"; ""))}) as $all
+              | ($all | group_by([.ref, .job]) | map(sort_by(.createdAt) | reverse | .[1:]) | flatten)
+                + ($all | map(select(
+                    (.ref | (capture("^refs/pull/(?<n>[0-9]+)/") | .n | tonumber)? // null) as $n
+                    | ($n != null) and (($open | index($n)) == null))))
+              | unique_by(.id)
+              | .[]
+              | "\(.id) \(.ref) \(.key)"' |
+            while read -r id ref key; do
+              echo "Deleting $ref $key"
+              gh cache delete -R "$REPO" "$id" || true
+            done
